@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="row g-3">
+  <div class="col-lg-6">
+    <div class="sei-card">
+      <div class="sei-card-header">
+        <span>Database Backup & Recovery</span>
+        <button class="btn btn-primary btn-sm" id="btn-create-backup">Create Backup Now</button>
+      </div>
+      <div class="p-3">
+        <input type="text" id="backup-notes" class="form-control form-control-sm mb-3" placeholder="Optional backup notes">
+        <div class="table-responsive">
+          <table class="table table-sm sei-table mb-0">
+            <thead><tr><th>Filename</th><th>Size</th><th>Created</th><th>Action</th></tr></thead>
+            <tbody id="backup-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="sei-card">
+      <div class="sei-card-header">Approved File Organization (Preview & Approval)</div>
+      <div class="p-3">
+        <p class="small text-muted">Original files are never moved automatically. Every move requires preview and explicit admin approval.</p>
+        <div class="table-responsive">
+          <table class="table table-sm sei-table mb-0">
+            <thead><tr><th>Source</th><th>Proposed</th><th>Status</th><th>Action</th></tr></thead>
+            <tbody id="moves-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+async function loadBackupPage() {
+  try {
+    const b = await SEI.api("/api/admin/backups");
+    document.getElementById("backup-tbody").innerHTML = b.backups.map(x => `
+      <tr>
+        <td class="small">${SEI.escapeHtml(x.filename)}</td>
+        <td class="small">${SEI.formatBytes(x.size_bytes)}</td>
+        <td class="small">${SEI.escapeHtml((x.created_at || "").slice(0,19))}</td>
+        <td><button class="btn btn-outline-warning btn-sm py-0" onclick="restoreBackup(${x.id})">Restore</button></td>
+      </tr>`).join("") || '<tr><td colspan="4" class="text-muted small">No backups yet.</td></tr>';
+  } catch (e) { SEI.toast(e.message, "warning"); }
+
+  try {
+    const m = await SEI.api("/api/admin/file-moves");
+    document.getElementById("moves-tbody").innerHTML = m.moves.map(x => `
+      <tr>
+        <td class="small text-truncate" style="max-width:160px">${SEI.escapeHtml(x.source_path)}</td>
+        <td class="small text-truncate" style="max-width:160px">${SEI.escapeHtml(x.proposed_path)}</td>
+        <td><span class="badge text-bg-secondary">${SEI.escapeHtml(x.status)}</span></td>
+        <td>${x.status === "Pending Approval" ? `<button class="btn btn-success btn-sm py-0" onclick="approveMove(${x.id})">Approve & Move</button>` : ""}</td>
+      </tr>`).join("") || '<tr><td colspan="4" class="text-muted small">No move requests.</td></tr>';
+  } catch (e) {}
+}
+
+async function restoreBackup(id) {
+  if (!confirm("Restore database from this backup? A pre-restore safety snapshot will be created first.")) return;
+  try {
+    const res = await SEI.api(`/api/admin/backups/${id}/restore`, { method: "POST" });
+    SEI.toast(`Restored from ${res.restored_from}`, "success");
+    loadBackupPage();
+  } catch (e) { SEI.toast(e.message, "danger"); }
+}
+
+async function approveMove(id) {
+  if (!confirm("Approve and execute this file move?")) return;
+  try {
+    await SEI.api(`/api/admin/file-moves/${id}/approve`, { method: "POST", body: JSON.stringify({ execute: true }) });
+    SEI.toast("File move approved and executed.", "success");
+    loadBackupPage();
+  } catch (e) { SEI.toast(e.message, "danger"); }
+}
+
+document.getElementById("btn-create-backup").addEventListener("click", async () => {
+  try {
+    const notes = document.getElementById("backup-notes").value;
+    await SEI.api("/api/admin/backups", { method: "POST", body: JSON.stringify({ notes }) });
+    SEI.toast("Database backup created.", "success");
+    loadBackupPage();
+  } catch (e) { SEI.toast(e.message, "danger"); }
+});
+
+document.addEventListener("DOMContentLoaded", loadBackupPage);
+</script>
+{% endblock %}

@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <div class="d-flex gap-2">
+    <select id="an-dept" class="form-select form-select-sm" style="width:200px"></select>
+    <input id="an-year" class="form-control form-control-sm" style="width:130px" placeholder="Year (2025)">
+    <button class="btn btn-primary btn-sm" id="btn-apply-an">Apply Filters</button>
+  </div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-lg-6">
+    <div class="sei-card">
+      <div class="sei-card-header">Format Distribution (Company Documents)</div>
+      <div class="p-3"><canvas id="fmtChart" height="150"></canvas></div>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="sei-card">
+      <div class="sei-card-header">Customer Distribution</div>
+      <div class="p-3"><canvas id="custChart" height="150"></canvas></div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+let fmtChart, custChart;
+async function loadAnalytics() {
+  const qs = new URLSearchParams();
+  const d = document.getElementById("an-dept").value;
+  const y = document.getElementById("an-year").value.trim();
+  if (d) qs.set("department_id", d);
+  if (y) qs.set("year", y);
+  const res = await SEI.api(`/api/reports/analytics?${qs.toString()}`);
+
+  if (fmtChart) fmtChart.destroy();
+  if (custChart) custChart.destroy();
+  if (window.Chart) {
+    fmtChart = new Chart(document.getElementById("fmtChart"), {
+      type: "pie",
+      data: {
+        labels: res.format_breakdown.map(x => x.format_category),
+        datasets: [{ data: res.format_breakdown.map(x => x.count), backgroundColor: ["#1d70b8", "#0e7c7b", "#7c3aed", "#d97706", "#64748b"] }]
+      }
+    });
+    custChart = new Chart(document.getElementById("custChart"), {
+      type: "bar",
+      data: {
+        labels: res.customer_breakdown.map(x => x.customer),
+        datasets: [{ label: "Documents", data: res.customer_breakdown.map(x => x.count), backgroundColor: "#0e7c7b" }]
+      },
+      options: { scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } }
+    });
+  }
+}
+
+document.addEventListener("DOMContentLoaded", async () => {
+  const depts = await SEI.api("/api/admin/departments");
+  document.getElementById("an-dept").innerHTML = '<option value="">All Departments</option>' +
+    depts.departments.map(d => `<option value="${d.id}">${SEI.escapeHtml(d.name)}</option>`).join("");
+  loadAnalytics();
+});
+document.getElementById("btn-apply-an").addEventListener("click", loadAnalytics);
+</script>
+{% endblock %}

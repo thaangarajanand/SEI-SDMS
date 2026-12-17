@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="row g-3">
+  <div class="col-lg-6">
+    <div class="sei-card">
+      <div class="sei-card-header">System & Local AI (Colibrì) Configuration</div>
+      <div class="p-3">
+        <div id="settings-form-area" class="vstack gap-2"></div>
+        <button class="btn btn-primary btn-sm mt-3" id="btn-save-settings">Save Settings</button>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="sei-card">
+      <div class="sei-card-header">User & Role Management</div>
+      <div class="p-3">
+        <form id="create-user-form" class="row g-2 mb-3">
+          <div class="col-4"><input class="form-control form-control-sm" id="u-username" placeholder="Username" required></div>
+          <div class="col-4"><input class="form-control form-control-sm" id="u-fullname" placeholder="Full Name" required></div>
+          <div class="col-4">
+            <select class="form-select form-select-sm" id="u-role">
+              <option value="user">user</option>
+              <option value="hr">hr</option>
+              <option value="management">management</option>
+              <option value="admin">admin</option>
+            </select>
+          </div>
+          <div class="col-8"><input type="password" class="form-control form-control-sm" id="u-password" placeholder="Password (min 8 chars)" required></div>
+          <div class="col-4"><button class="btn btn-outline-primary btn-sm w-100" type="submit">Add User</button></div>
+        </form>
+        <table class="table table-sm sei-table mb-0">
+          <thead><tr><th>Username</th><th>Full Name</th><th>Role</th><th>Status</th></tr></thead>
+          <tbody id="users-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+async function loadSettings() {
+  try {
+    const res = await SEI.api("/api/admin/settings");
+    document.getElementById("settings-form-area").innerHTML = res.settings.map(s => `
+      <div>
+        <label class="form-label small fw-semibold mb-0">${SEI.escapeHtml(s.key)} <span class="text-muted">(${SEI.escapeHtml(s.category)})</span></label>
+        <input class="form-control form-control-sm setting-input" data-key="${SEI.escapeHtml(s.key)}" value="${SEI.escapeHtml(s.value)}">
+      </div>
+    `).join("");
+  } catch (e) { SEI.toast(e.message, "warning"); }
+
+  try {
+    const ures = await SEI.api("/api/auth/users");
+    document.getElementById("users-tbody").innerHTML = ures.users.map(u => `
+      <tr>
+        <td>${SEI.escapeHtml(u.username)}</td>
+        <td>${SEI.escapeHtml(u.full_name)}</td>
+        <td><span class="badge text-bg-info">${SEI.escapeHtml(u.role)}</span></td>
+        <td>${u.is_active ? "Active" : "Disabled"}</td>
+      </tr>
+    `).join("");
+  } catch (e) {}
+}
+
+document.getElementById("btn-save-settings").addEventListener("click", async () => {
+  const settings = {};
+  document.querySelectorAll(".setting-input").forEach(el => { settings[el.dataset.key] = el.value; });
+  try {
+    await SEI.api("/api/admin/settings", { method: "PUT", body: JSON.stringify({ settings }) });
+    SEI.toast("Settings saved.", "success");
+  } catch (e) { SEI.toast(e.message, "danger"); }
+});
+
+document.getElementById("create-user-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  try {
+    await SEI.api("/api/auth/users", {
+      method: "POST",
+      body: JSON.stringify({
+        username: document.getElementById("u-username").value,
+        full_name: document.getElementById("u-fullname").value,
+        role: document.getElementById("u-role").value,
+        password: document.getElementById("u-password").value
+      })
+    });
+    SEI.toast("User created.", "success");
+    e.target.reset();
+    loadSettings();
+  } catch (err) { SEI.toast(err.message, "danger"); }
+});
+
+document.addEventListener("DOMContentLoaded", loadSettings);
+</script>
+{% endblock %}

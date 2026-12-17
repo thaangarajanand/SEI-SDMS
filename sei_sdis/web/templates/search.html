@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="sei-card mb-3">
+  <div class="sei-card-header">Natural-Language Search (Grounded Strictly in Indexed DB Records)</div>
+  <div class="p-3">
+    <div class="input-group mb-2">
+      <input id="nl-query" class="form-control" placeholder='e.g. "Show all NPD projects from 2025" or "Find all documents related to FX5U automation"'>
+      <button class="btn btn-primary" id="btn-nl-search">Search</button>
+    </div>
+    <div class="d-flex flex-wrap gap-1">
+      <button class="btn btn-outline-secondary btn-sm py-0 nl-example">Show all NPD projects from 2025.</button>
+      <button class="btn btn-outline-secondary btn-sm py-0 nl-example">Show all STEP files.</button>
+      <button class="btn btn-outline-secondary btn-sm py-0 nl-example">Show all documents from Accounts department.</button>
+      <button class="btn btn-outline-secondary btn-sm py-0 nl-example">Show all delayed production projects.</button>
+    </div>
+  </div>
+</div>
+
+<div class="sei-card mb-3">
+  <div class="sei-card-header">Structured Filters</div>
+  <div class="p-3">
+    <form id="adv-search-form" class="row g-2">
+      <div class="col-md-3"><input id="s-q" class="form-control form-control-sm" placeholder="Keyword / Full-Text"></div>
+      <div class="col-md-2"><input id="s-year" class="form-control form-control-sm" placeholder="Year (e.g. 2025)"></div>
+      <div class="col-md-2"><select id="s-dept" class="form-select form-select-sm"></select></div>
+      <div class="col-md-2"><input id="s-ext" class="form-control form-control-sm" placeholder="Extension (.pdf, .step)"></div>
+      <div class="col-md-2"><input id="s-type" class="form-control form-control-sm" placeholder="Doc Type (Invoice)"></div>
+      <div class="col-md-1"><button class="btn btn-outline-primary btn-sm w-100" type="submit">Go</button></div>
+    </form>
+  </div>
+</div>
+
+<div class="sei-card">
+  <div class="sei-card-header">
+    <span>Search Results</span>
+    <span class="small text-muted" id="search-meta"></span>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-sm sei-table mb-0">
+      <thead id="search-thead"><tr><th>File Name</th><th>Department</th><th>Year</th><th>Customer</th><th>File Type</th><th>File Size</th><th>Original Location</th><th>Actions</th></tr></thead>
+      <tbody id="search-tbody"></tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+function renderResults(res) {
+  document.getElementById("search-meta").textContent = `Mode: ${res.mode} | Filters: ${JSON.stringify(res.applied_filters)}`;
+  const tbody = document.getElementById("search-tbody");
+  if (res.mode === "projects") {
+    tbody.innerHTML = res.projects.map(p => `
+      <tr>
+        <td class="fw-semibold">${SEI.escapeHtml(p.project_code)} – ${SEI.escapeHtml(p.name)}</td>
+        <td class="small">${SEI.escapeHtml(p.department_name || "-")} / ${SEI.escapeHtml(p.customer_name || "-")}</td>
+        <td><span class="badge text-bg-info">${SEI.escapeHtml(p.status)}</span></td>
+        <td class="small">${p.progress_percent}%</td>
+        <td><a class="btn btn-outline-primary btn-sm py-0" href="/projects">View</a></td>
+      </tr>
+    `).join("") || '<tr><td colspan="5" class="text-muted small">No matching projects found in database.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = res.documents.map(d => {
+    const cls = d.classification || {};
+    return `
+    <tr>
+      <td class="fw-semibold">${SEI.escapeHtml(d.filename)}</td>
+      <td class="small">${SEI.escapeHtml(cls.department_name || "-")}</td>
+      <td class="small">${SEI.escapeHtml(cls.document_year || "-")}</td>
+      <td class="small">${SEI.escapeHtml(cls.customer_name || "-")}</td>
+      <td class="small">${SEI.escapeHtml(d.file_format)}</td>
+      <td class="small">${SEI.formatBytes(d.file_size)}</td>
+      <td class="small text-truncate" style="max-width:200px" title="${SEI.escapeHtml(d.original_path)}">${SEI.escapeHtml(d.original_path)}</td>
+      <td class="text-nowrap">
+        <a class="btn btn-outline-primary btn-sm py-0" href="/files/${d.id}/preview">Open</a>
+        <a class="btn btn-outline-secondary btn-sm py-0" href="${d.open_url}">Download</a>
+      </td>
+    </tr>
+  `;}).join("") || '<tr><td colspan="8" class="text-muted small">No matching documents found in database.</td></tr>';
+}
+
+document.getElementById("btn-nl-search").addEventListener("click", async () => {
+  const query = document.getElementById("nl-query").value.trim();
+  if (!query) return;
+  renderResults(await SEI.api("/api/search/natural-language", { method: "POST", body: JSON.stringify({ query }) }));
+});
+
+document.querySelectorAll(".nl-example").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.getElementById("nl-query").value = btn.textContent;
+    document.getElementById("btn-nl-search").click();
+  });
+});
+
+document.getElementById("adv-search-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  renderResults(await SEI.api("/api/search/query", {
+    method: "POST",
+    body: JSON.stringify({
+      q: document.getElementById("s-q").value,
+      year: document.getElementById("s-year").value,
+      department_id: document.getElementById("s-dept").value || null,
+      extension: document.getElementById("s-ext").value,
+      document_type: document.getElementById("s-type").value
+    })
+  }));
+});
+
+document.addEventListener("DOMContentLoaded", async () => {
+  const depts = await SEI.api("/api/admin/departments");
+  document.getElementById("s-dept").innerHTML = '<option value="">All Departments</option>' +
+    depts.departments.map(d => `<option value="${d.id}">${SEI.escapeHtml(d.name)}</option>`).join("");
+});
+</script>
+{% endblock %}

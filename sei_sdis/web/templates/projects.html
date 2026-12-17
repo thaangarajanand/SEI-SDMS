@@ -1,0 +1,144 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="row g-3 mb-4">
+  <div class="col-md-2 col-6"><div class="sei-kpi-card"><div class="sei-kpi-label">Total</div><div class="sei-kpi-value" id="p-total">0</div></div></div>
+  <div class="col-md-2 col-6"><div class="sei-kpi-card"><div class="sei-kpi-label">Active</div><div class="sei-kpi-value text-primary" id="p-active">0</div></div></div>
+  <div class="col-md-2 col-6"><div class="sei-kpi-card"><div class="sei-kpi-label">Completed</div><div class="sei-kpi-value text-success" id="p-comp">0</div></div></div>
+  <div class="col-md-2 col-6"><div class="sei-kpi-card"><div class="sei-kpi-label">Delayed</div><div class="sei-kpi-value text-danger" id="p-delay">0</div></div></div>
+  <div class="col-md-2 col-6"><div class="sei-kpi-card"><div class="sei-kpi-label">On Hold</div><div class="sei-kpi-value text-warning" id="p-hold">0</div></div></div>
+  <div class="col-md-2 col-6"><div class="sei-kpi-card"><div class="sei-kpi-label">Under Review</div><div class="sei-kpi-value text-info" id="p-review">0</div></div></div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-lg-4">
+    <div class="sei-card">
+      <div class="sei-card-header">Create Project</div>
+      <div class="p-3">
+        <form id="proj-form" class="vstack gap-2">
+          <input class="form-control form-control-sm" id="proj-code" placeholder="Project ID (e.g. PRJ-2025-01)" required>
+          <input class="form-control form-control-sm" id="proj-name" placeholder="Project Name" required>
+          <select class="form-select form-select-sm" id="proj-dept"></select>
+          <select class="form-select form-select-sm" id="proj-status">
+            <option>Not Started</option><option selected>Planning</option><option>In Progress</option>
+            <option>Under Review</option><option>On Hold</option><option>Delayed</option>
+            <option>Completed</option><option>Cancelled</option>
+          </select>
+          <input type="date" class="form-control form-control-sm" id="proj-due">
+          <input class="form-control form-control-sm" id="proj-owner" placeholder="Project Owner">
+          <button class="btn btn-primary btn-sm" type="submit">Create Project</button>
+        </form>
+        <hr>
+        <button class="btn btn-outline-primary btn-sm w-100" id="btn-identify-proj">Identify Projects from Documents</button>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-8">
+    <div class="sei-card">
+      <div class="sei-card-header">Projects & Progress</div>
+      <div class="table-responsive">
+        <table class="table table-sm sei-table mb-0">
+          <thead><tr><th>ID</th><th>Name</th><th>Department</th><th>Status</th><th>Progress</th><th>Due</th><th>Details</th></tr></thead>
+          <tbody id="proj-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="sei-card">
+  <div class="sei-card-header">Project Detail, Milestones & Status History</div>
+  <div class="p-3 small" id="proj-detail-box">Select a project to manage milestones, status transitions, and linked documents.</div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+async function loadProjects() {
+  const [dash, list, depts] = await Promise.all([
+    SEI.api("/api/projects/dashboard"),
+    SEI.api("/api/projects"),
+    SEI.api("/api/admin/departments")
+  ]);
+  document.getElementById("p-total").textContent = dash.total_projects;
+  document.getElementById("p-active").textContent = dash.active_projects;
+  document.getElementById("p-comp").textContent = dash.completed_projects;
+  document.getElementById("p-delay").textContent = dash.delayed_projects;
+  document.getElementById("p-hold").textContent = dash.on_hold_projects;
+  document.getElementById("p-review").textContent = dash.under_review_projects;
+
+  document.getElementById("proj-dept").innerHTML = '<option value="">Select Department</option>' +
+    depts.departments.map(d => `<option value="${d.id}">${SEI.escapeHtml(d.name)}</option>`).join("");
+
+  document.getElementById("proj-tbody").innerHTML = list.projects.map(p => `
+    <tr>
+      <td><code>${SEI.escapeHtml(p.project_code)}</code></td>
+      <td class="fw-semibold">${SEI.escapeHtml(p.name)} ${p.is_overdue ? '<span class="badge text-bg-danger">Overdue</span>' : ''}</td>
+      <td class="small">${SEI.escapeHtml(p.department_name || "-")}</td>
+      <td><span class="badge text-bg-secondary">${SEI.escapeHtml(p.status)}</span></td>
+      <td>${p.progress_percent}%</td>
+      <td class="small">${SEI.escapeHtml(p.expected_completion_date || "-")}</td>
+      <td><button class="btn btn-outline-primary btn-sm py-0" onclick="viewProject(${p.id})">Manage</button></td>
+    </tr>
+  `).join("") || '<tr><td colspan="7" class="text-muted small">No projects recorded yet.</td></tr>';
+}
+
+async function viewProject(id) {
+  const res = await SEI.api(`/api/projects/${id}`);
+  const p = res.project;
+  document.getElementById("proj-detail-box").innerHTML = `
+    <div class="d-flex justify-content-between align-items-center mb-2">
+      <strong>${SEI.escapeHtml(p.project_code)} – ${SEI.escapeHtml(p.name)} (${p.progress_percent}%)</strong>
+      <div class="d-flex gap-1">
+        <select id="chg-status-${p.id}" class="form-select form-select-sm" style="width:160px">
+          ${["Not Started","Planning","In Progress","Under Review","On Hold","Delayed","Completed","Cancelled"].map(s => `<option ${s === p.status ? "selected" : ""}>${s}</option>`).join("")}
+        </select>
+        <button class="btn btn-sm btn-primary" onclick="updateProjStatus(${p.id})">Update Status</button>
+      </div>
+    </div>
+    <div class="row g-3">
+      <div class="col-md-6">
+        <div class="fw-semibold mb-1">Milestones</div>
+        <ul>${p.milestones.map(m => `<li>${SEI.escapeHtml(m.title)} – ${m.is_completed ? "Completed" : "Open"} (${m.is_verified ? "Verified" : "Unverified"})</li>`).join("") || "<li>None</li>"}</ul>
+      </div>
+      <div class="col-md-6">
+        <div class="fw-semibold mb-1">Status History</div>
+        <ul>${p.status_history.map(h => `<li>${SEI.escapeHtml(h.old_status || "New")} → <strong>${SEI.escapeHtml(h.new_status)}</strong> (${SEI.escapeHtml(h.changed_by)})</li>`).join("")}</ul>
+      </div>
+    </div>
+  `;
+}
+
+async function updateProjStatus(id) {
+  const status = document.getElementById(`chg-status-${id}`).value;
+  await SEI.api(`/api/projects/${id}/status`, { method: "PUT", body: JSON.stringify({ status, reason: "Manual dashboard update" }) });
+  SEI.toast("Project status updated.", "success");
+  loadProjects();
+  viewProject(id);
+}
+
+document.getElementById("proj-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  await SEI.api("/api/projects", {
+    method: "POST",
+    body: JSON.stringify({
+      project_code: document.getElementById("proj-code").value,
+      name: document.getElementById("proj-name").value,
+      department_id: document.getElementById("proj-dept").value || null,
+      status: document.getElementById("proj-status").value,
+      expected_completion_date: document.getElementById("proj-due").value || null,
+      owner_name: document.getElementById("proj-owner").value
+    })
+  });
+  SEI.toast("Project created.", "success");
+  e.target.reset();
+  loadProjects();
+});
+
+document.getElementById("btn-identify-proj").addEventListener("click", async () => {
+  const res = await SEI.api("/api/projects/identify", { method: "POST" });
+  SEI.toast(`Identified: ${res.projects_created} projects, Linked: ${res.documents_linked} docs`, "success");
+  loadProjects();
+});
+
+document.addEventListener("DOMContentLoaded", loadProjects);
+</script>
+{% endblock %}

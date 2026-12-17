@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <div>
+    <h6 class="mb-0 fw-bold" id="prev-filename">Loading document...</h6>
+    <small class="text-muted" id="prev-path"></small>
+  </div>
+  <div class="d-flex gap-2" id="prev-actions"></div>
+</div>
+
+<div class="sei-card mb-3">
+  <div class="sei-card-header">Document Metadata</div>
+  <div class="p-3">
+    <div class="row g-2 small" id="prev-meta"></div>
+  </div>
+</div>
+
+<div class="sei-card">
+  <div class="sei-card-header">Document Preview</div>
+  <div class="p-3" id="prev-body">
+    <div class="text-muted small">Loading preview...</div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+const FILE_ID = {{ file_id }};
+
+async function openLocalApp() {
+  if (!confirm("Open this document using its locally installed Windows application?")) return;
+  try {
+    const res = await SEI.api(`/api/files/${FILE_ID}/open-local`, {
+      method: "POST",
+      body: JSON.stringify({ confirm: true })
+    });
+    SEI.toast(`Opened '${res.filename}' in local application.`, "success");
+  } catch (err) {
+    SEI.toast(err.message, "danger");
+  }
+}
+
+document.addEventListener("DOMContentLoaded", async () => {
+  try {
+    const data = await SEI.api(`/api/files/${FILE_ID}/preview-data`);
+    const f = data.file;
+    const cls = f.classification || {};
+
+    document.getElementById("prev-filename").textContent = f.filename;
+    document.getElementById("prev-path").textContent = f.original_path;
+
+    let actionsHtml = `<a class="btn btn-primary btn-sm" href="${data.download_url}"><i class="bi bi-download me-1"></i>Download</a>`;
+    if (data.can_open_local) {
+      actionsHtml += `<button class="btn btn-outline-secondary btn-sm" onclick="openLocalApp()"><i class="bi bi-box-arrow-up-right me-1"></i>Open in Local App</button>`;
+    }
+    actionsHtml += `<a class="btn btn-outline-dark btn-sm" href="javascript:history.back()">Back</a>`;
+    document.getElementById("prev-actions").innerHTML = actionsHtml;
+
+    document.getElementById("prev-meta").innerHTML = `
+      <div class="col-md-3"><strong>File ID:</strong> <code>${SEI.escapeHtml(f.file_uid)}</code></div>
+      <div class="col-md-3"><strong>Department:</strong> ${SEI.escapeHtml(cls.department_name || "Unassigned")}</div>
+      <div class="col-md-2"><strong>Year:</strong> ${SEI.escapeHtml(cls.document_year || "Unknown Year")}</div>
+      <div class="col-md-4"><strong>Customer:</strong> ${SEI.escapeHtml(cls.customer_name || "Unassigned")}</div>
+      <div class="col-md-3"><strong>File Type:</strong> ${SEI.escapeHtml(f.file_format)} (${SEI.escapeHtml(f.extension || "-")})</div>
+      <div class="col-md-3"><strong>MIME Type:</strong> <code>${SEI.escapeHtml(data.mime_type)}</code></div>
+      <div class="col-md-2"><strong>File Size:</strong> ${SEI.formatBytes(f.file_size)}</div>
+      <div class="col-md-4"><strong>Status:</strong> ${SEI.verificationBadge(cls.verification_status || f.classification_status)}</div>
+    `;
+
+    const body = document.getElementById("prev-body");
+    if (data.preview_mode === "pdf") {
+      body.innerHTML = `<iframe src="${data.view_url}" style="width:100%;height:720px;border:1px solid #dce3ea;border-radius:6px;"></iframe>`;
+    } else if (data.preview_mode === "image") {
+      body.innerHTML = `<div class="text-center"><img src="${data.view_url}" alt="${SEI.escapeHtml(f.filename)}" class="img-fluid rounded border" style="max-height:700px;"></div>`;
+    } else if (data.preview_mode === "csv") {
+      const rows = data.csv_rows || [];
+      if (!rows.length) {
+        body.innerHTML = `<div class="text-muted small">CSV file is empty.</div>`;
+      } else {
+        body.innerHTML = `<div class="table-responsive" style="max-height:600px"><table class="table table-sm table-bordered sei-table mb-0">` +
+          rows.map((r, i) => `<tr>${r.map(c => i === 0 ? `<th>${SEI.escapeHtml(c)}</th>` : `<td class="small">${SEI.escapeHtml(c)}</td>`).join("")}</tr>`).join("") +
+          `</table></div>`;
+      }
+    } else if (data.preview_mode === "text") {
+      body.innerHTML = `<pre class="bg-light p-3 border rounded small mb-0" style="max-height:650px;overflow:auto;white-space:pre-wrap;">${SEI.escapeHtml(data.text_preview || "")}</pre>`;
+    } else if (data.preview_mode === "office") {
+      body.innerHTML = `
+        <div class="alert alert-info py-2 small">
+          <strong>Office Document (${SEI.escapeHtml(f.file_format)}):</strong> Use <strong>Download</strong> to open locally or click <strong>Open in Local App</strong> to launch with your installed Windows application.
+        </div>
+        ${data.text_preview ? `<div class="fw-semibold small mb-1">Extracted Text Preview:</div><pre class="bg-light p-3 border rounded small mb-0" style="max-height:500px;overflow:auto;white-space:pre-wrap;">${SEI.escapeHtml(data.text_preview)}</pre>` : '<div class="text-muted small">No extracted text preview available yet.</div>'}
+      `;
+    } else {
+      body.innerHTML = `
+        <div class="alert alert-warning py-2 small mb-0">
+          Inline browser preview is not supported for <strong>${SEI.escapeHtml(f.file_format)}</strong> (<code>${SEI.escapeHtml(data.mime_type)}</code>). You can use the <strong>Download</strong> button above to retrieve the file safely.
+        </div>
+      `;
+    }
+  } catch (err) {
+    document.getElementById("prev-filename").textContent = "Document Unavailable";
+    document.getElementById("prev-body").innerHTML = `<div class="alert alert-danger mb-0">${SEI.escapeHtml(err.message)}</div>`;
+  }
+});
+</script>
+{% endblock %}

@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="row g-3 mb-4">
+  <div class="col-lg-4">
+    <div class="sei-card">
+      <div class="sei-card-header">Add Employee Master Record</div>
+      <div class="p-3">
+        <form id="emp-form" class="vstack gap-2">
+          <input class="form-control form-control-sm" id="emp-code" placeholder="Employee Code (e.g. SEI-001)" required>
+          <input class="form-control form-control-sm" id="emp-name" placeholder="Full Name" required>
+          <select class="form-select form-select-sm" id="emp-dept"></select>
+          <input class="form-control form-control-sm" id="emp-desig" placeholder="Designation">
+          <input class="form-control form-control-sm" id="emp-email" placeholder="Email">
+          <button class="btn btn-primary btn-sm" type="submit">Add Employee</button>
+        </form>
+        <hr>
+        <button class="btn btn-outline-primary btn-sm w-100" id="btn-sync-hr">Sync HR Records from Classified Docs</button>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-8">
+    <div class="sei-card">
+      <div class="sei-card-header">Employees</div>
+      <div class="table-responsive">
+        <table class="table table-sm sei-table mb-0">
+          <thead><tr><th>Code</th><th>Name</th><th>Department</th><th>Designation</th><th>Status</th><th>Files</th></tr></thead>
+          <tbody id="emp-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="sei-card">
+  <div class="sei-card-header">Employee-Wise Linked Documents</div>
+  <div class="p-3 small" id="emp-files-box">Select an employee to view their linked company documents.</div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+async function loadEmployees() {
+  const [dRes, eRes] = await Promise.all([SEI.api("/api/admin/departments"), SEI.api("/api/hr/employees")]);
+  document.getElementById("emp-dept").innerHTML = '<option value="">Select Department</option>' +
+    dRes.departments.map(d => `<option value="${d.id}">${SEI.escapeHtml(d.name)}</option>`).join("");
+  document.getElementById("emp-tbody").innerHTML = eRes.employees.map(e => `
+    <tr>
+      <td><code>${SEI.escapeHtml(e.employee_code)}</code></td>
+      <td class="fw-semibold">${SEI.escapeHtml(e.full_name)}</td>
+      <td class="small">${SEI.escapeHtml(e.department_name || "-")}</td>
+      <td class="small">${SEI.escapeHtml(e.designation || "-")}</td>
+      <td><span class="badge text-bg-success">${SEI.escapeHtml(e.status)}</span></td>
+      <td><button class="btn btn-outline-secondary btn-sm py-0" onclick="viewEmpFiles(${e.id}, '${SEI.escapeHtml(e.full_name)}')">Files</button></td>
+    </tr>
+  `).join("") || '<tr><td colspan="6" class="text-muted small">No employees recorded yet.</td></tr>';
+}
+
+async function viewEmpFiles(id, name) {
+  const res = await SEI.api(`/api/hr/employees/${id}/files`);
+  document.getElementById("emp-files-box").innerHTML = `<strong>${SEI.escapeHtml(name)}</strong>: ` +
+    (res.files.length ? `<ul>${res.files.map(f => `<li>${SEI.escapeHtml(f.filename)} (${SEI.escapeHtml(f.document_type)})</li>`).join("")}</ul>` : "No linked documents yet.");
+}
+
+document.getElementById("emp-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  try {
+    await SEI.api("/api/hr/employees", {
+      method: "POST",
+      body: JSON.stringify({
+        employee_code: document.getElementById("emp-code").value,
+        full_name: document.getElementById("emp-name").value,
+        department_id: document.getElementById("emp-dept").value || null,
+        designation: document.getElementById("emp-desig").value,
+        email: document.getElementById("emp-email").value
+      })
+    });
+    SEI.toast("Employee added.", "success");
+    e.target.reset();
+    loadEmployees();
+  } catch (err) { SEI.toast(err.message, "danger"); }
+});
+
+document.getElementById("btn-sync-hr").addEventListener("click", async () => {
+  const res = await SEI.api("/api/hr/sync", { method: "POST" });
+  SEI.toast(`Synced Trainings: ${res.trainings_added}, Skills: ${res.skills_added}, Appraisals: ${res.appraisals_added}`, "success");
+});
+
+document.addEventListener("DOMContentLoaded", loadEmployees);
+</script>
+{% endblock %}

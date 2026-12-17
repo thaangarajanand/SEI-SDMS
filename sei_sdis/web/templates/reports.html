@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="row g-3">
+  <div class="col-md-6">
+    <div class="sei-card p-3">
+      <h6 class="fw-bold">Excel Workbooks (.xlsx)</h6>
+      <p class="small text-muted">Multi-sheet executive summary, department breakdown, project portfolio, and company document register (personal files excluded).</p>
+      <a class="btn btn-success btn-sm" href="/api/reports/export/excel">Download Management Excel (.xlsx)</a>
+    </div>
+  </div>
+  <div class="col-md-6">
+    <div class="sei-card p-3">
+      <h6 class="fw-bold">Enterprise PDF Reports (.pdf)</h6>
+      <p class="small text-muted">Formatted management analytics and project status reports.</p>
+      <div class="d-flex gap-2">
+        <a class="btn btn-danger btn-sm" href="/api/reports/export/pdf?kind=management">Management PDF</a>
+        <a class="btn btn-outline-danger btn-sm" href="/api/reports/export/pdf?kind=projects">Projects PDF</a>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

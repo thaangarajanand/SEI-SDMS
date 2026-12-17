@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <div class="small text-muted">Extract text, entities, source references, and metadata from indexed documents.</div>
+  <button class="btn btn-primary btn-sm" id="btn-run-extract">Extract Pending Documents</button>
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-8">
+    <div class="sei-card">
+      <div class="sei-card-header">Indexed Documents</div>
+      <div class="table-responsive">
+        <table class="table table-sm sei-table mb-0">
+          <thead><tr><th>File Name</th><th>Department</th><th>Year</th><th>Customer</th><th>File Type</th><th>File Size</th><th>Original Location</th><th>Actions</th></tr></thead>
+          <tbody id="intel-files-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="sei-card">
+      <div class="sei-card-header">Extracted Entities & Source References</div>
+      <div class="p-3 small" id="intel-detail">Select Inspect on a document to view extracted text and source references, or click Open for the full preview page.</div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+async function loadIntelFiles() {
+  const res = await SEI.api("/api/files?per_page=50");
+  document.getElementById("intel-files-tbody").innerHTML = res.files.map(f => {
+    const cls = f.classification || {};
+    return `
+    <tr>
+      <td class="fw-semibold">${SEI.escapeHtml(f.filename)}</td>
+      <td class="small">${SEI.escapeHtml(cls.department_name || "-")}</td>
+      <td class="small">${SEI.escapeHtml(cls.document_year || "-")}</td>
+      <td class="small">${SEI.escapeHtml(cls.customer_name || "-")}</td>
+      <td class="small">${SEI.escapeHtml(f.file_format)}</td>
+      <td class="small">${SEI.formatBytes(f.file_size)}</td>
+      <td class="small text-truncate" style="max-width:160px" title="${SEI.escapeHtml(f.original_path)}">${SEI.escapeHtml(f.original_path)}</td>
+      <td class="text-nowrap">
+        <button class="btn btn-outline-info btn-sm py-0" onclick="inspectFile(${f.id})">Inspect</button>
+        <a class="btn btn-outline-primary btn-sm py-0" href="/files/${f.id}/preview">Open</a>
+        <a class="btn btn-outline-secondary btn-sm py-0" href="/api/files/${f.id}/download">Download</a>
+      </td>
+    </tr>
+  `;}).join("") || '<tr><td colspan="8" class="text-muted small">No files indexed yet.</td></tr>';
+}
+
+async function inspectFile(id) {
+  const res = await SEI.api(`/api/files/${id}`);
+  const f = res.file;
+  const refs = JSON.parse(f.source_references_json || "[]");
+  const ents = JSON.parse(f.extracted_entities_json || "{}");
+  document.getElementById("intel-detail").innerHTML = `
+    <div class="mb-2"><strong>${SEI.escapeHtml(f.filename)}</strong> ${SEI.verificationBadge(f.verification_state)}</div>
+    <div class="text-muted mb-2">Method: ${SEI.escapeHtml(f.extraction_method || "none")} | OCR: ${f.ocr_used ? "Yes" : "No"}</div>
+    <div class="fw-semibold">Extracted Entities:</div>
+    <pre class="bg-light p-2 border rounded small">${SEI.escapeHtml(JSON.stringify(ents, null, 2))}</pre>
+    <div class="fw-semibold">Source References:</div>
+    <ul class="ps-3">${refs.map(r => `<li><strong>${SEI.escapeHtml(r.location)}:</strong> ${SEI.escapeHtml(r.snippet)}</li>`).join("") || "<li>None</li>"}</ul>
+    <div class="fw-semibold">Text Preview:</div>
+    <pre class="bg-light p-2 border rounded small" style="max-height:220px;overflow:auto">${SEI.escapeHtml((f.extracted_text || "").slice(0, 3000))}</pre>
+  `;
+}
+
+document.getElementById("btn-run-extract").addEventListener("click", async () => {
+  const res = await SEI.api("/api/files/extract", { method: "POST", body: JSON.stringify({ limit: 100 }) });
+  SEI.toast(`Processed ${res.processed} file(s), failed: ${res.failed}`, "success");
+  loadIntelFiles();
+});
+
+document.addEventListener("DOMContentLoaded", loadIntelFiles);
+</script>
+{% endblock %}

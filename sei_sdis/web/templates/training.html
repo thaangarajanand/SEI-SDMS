@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="sei-card">
+  <div class="sei-card-header">Training Management & History</div>
+  <div class="table-responsive">
+    <table class="table table-sm sei-table mb-0">
+      <thead><tr><th>Employee</th><th>Department</th><th>Subject</th><th>Date</th><th>Duration</th><th>Provider</th><th>Supporting Doc</th><th>Status</th></tr></thead>
+      <tbody id="training-tbody"></tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", async () => {
+  const res = await SEI.api("/api/hr/trainings");
+  document.getElementById("training-tbody").innerHTML = res.trainings.map(t => `
+    <tr>
+      <td class="fw-semibold">${SEI.escapeHtml(t.employee_name)}</td>
+      <td class="small">${SEI.escapeHtml(t.department_name || "-")}</td>
+      <td>${SEI.escapeHtml(t.subject)}</td>
+      <td class="small">${SEI.escapeHtml(t.training_date || "-")}</td>
+      <td class="small">${SEI.escapeHtml(t.duration || "-")}</td>
+      <td class="small">${SEI.escapeHtml(t.provider || "-")}</td>
+      <td class="small">${SEI.escapeHtml(t.supporting_filename || "-")}</td>
+      <td>${SEI.verificationBadge(t.verification_status)}</td>
+    </tr>
+  `).join("") || '<tr><td colspan="8" class="text-muted small">No training records found.</td></tr>';
+});
+</script>
+{% endblock %}

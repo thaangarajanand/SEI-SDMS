@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign In – SAI ELITE INDIA SEI-SDIS</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="{{ url_for('static', filename='css/style.css') }}" rel="stylesheet">
+</head>
+<body class="bg-light d-flex align-items-center justify-content-center min-vh-100">
+  <div class="card shadow-sm border-0" style="width: 100%; max-width: 420px;">
+    <div class="card-body p-4">
+      <div class="text-center mb-4">
+        <div class="fw-bold fs-5 text-primary">SAI ELITE INDIA</div>
+        <div class="text-muted small">Smart Document Intelligence System (SEI-SDIS)</div>
+      </div>
+      {% if error %}
+      <div class="alert alert-danger py-2 small">{{ error }}</div>
+      {% endif %}
+      <form method="post">
+        <div class="mb-3">
+          <label class="form-label small fw-semibold">Username</label>
+          <input type="text" name="username" class="form-control" required autofocus>
+        </div>
+        <div class="mb-3">
+          <label class="form-label small fw-semibold">Password</label>
+          <input type="password" name="password" class="form-control" required>
+        </div>
+        <button type="submit" class="btn btn-primary w-100">Sign In</button>
+      </form>
+      <div class="text-muted small mt-3 text-center">
+        Local enterprise repository • Original documents remain untouched
+      </div>
+    </div>
+  </div>
+</body>
+</html>

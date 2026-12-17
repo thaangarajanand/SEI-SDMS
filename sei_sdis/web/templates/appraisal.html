@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="sei-card">
+  <div class="sei-card-header">Confidential Employee Appraisals (HR & Admin RBAC Protected)</div>
+  <div class="table-responsive">
+    <table class="table table-sm sei-table mb-0">
+      <thead><tr><th>Employee</th><th>Department</th><th>Year</th><th>Date</th><th>Rating</th><th>Summary</th><th>Supporting Doc</th></tr></thead>
+      <tbody id="appraisal-tbody"></tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", async () => {
+  try {
+    const res = await SEI.api("/api/hr/appraisals");
+    document.getElementById("appraisal-tbody").innerHTML = res.appraisals.map(a => `
+      <tr>
+        <td class="fw-semibold">${SEI.escapeHtml(a.employee_name)}</td>
+        <td class="small">${SEI.escapeHtml(a.department_name || "-")}</td>
+        <td>${a.appraisal_year}</td>
+        <td class="small">${SEI.escapeHtml(a.appraisal_date || "-")}</td>
+        <td><span class="badge text-bg-info">${SEI.escapeHtml(a.rating || "Documented")}</span></td>
+        <td class="small">${SEI.escapeHtml(a.evaluation_summary || "-")}</td>
+        <td class="small">${SEI.escapeHtml(a.supporting_filename || "-")}</td>
+      </tr>
+    `).join("") || '<tr><td colspan="7" class="text-muted small">No appraisal records found.</td></tr>';
+  } catch (err) {
+    document.getElementById("appraisal-tbody").innerHTML = `<tr><td colspan="7" class="text-danger small">${SEI.escapeHtml(err.message)}</td></tr>`;
+  }
+});
+</script>
+{% endblock %}

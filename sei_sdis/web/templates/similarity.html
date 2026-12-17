@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <div class="small text-muted">Exact duplicates (SHA-256) and similar documents (TF-IDF Cosine / Filename / Metadata). Files are never deleted automatically.</div>
+  <button class="btn btn-primary btn-sm" id="btn-run-similarity">Run Similarity Analysis</button>
+</div>
+
+<div class="row g-3">
+  <div class="col-12">
+    <div class="sei-card">
+      <div class="sei-card-header">Exact Duplicates (100% SHA-256 Match)</div>
+      <div class="table-responsive">
+        <table class="table table-sm sei-table mb-0">
+          <thead><tr><th>File A</th><th>File B</th><th>Method</th><th>Similarity</th></tr></thead>
+          <tbody id="exact-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div class="col-12">
+    <div class="sei-card">
+      <div class="sei-card-header">Similar Documents</div>
+      <div class="table-responsive">
+        <table class="table table-sm sei-table mb-0">
+          <thead><tr><th>File A</th><th>File B</th><th>Method</th><th>Similarity %</th></tr></thead>
+          <tbody id="similar-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+async function loadSimilarity() {
+  const res = await SEI.api("/api/similarity");
+  const renderRows = rows => rows.map(r => `
+    <tr>
+      <td class="small" title="${SEI.escapeHtml(r.file_a_path)}">${SEI.escapeHtml(r.file_a_name)}</td>
+      <td class="small" title="${SEI.escapeHtml(r.file_b_path)}">${SEI.escapeHtml(r.file_b_name)}</td>
+      <td><code>${SEI.escapeHtml(r.method)}</code></td>
+      <td><span class="badge text-bg-info">${r.similarity_percent}%</span></td>
+    </tr>
+  `).join("") || '<tr><td colspan="4" class="text-muted small">No matches found.</td></tr>';
+
+  document.getElementById("exact-tbody").innerHTML = renderRows(res.exact_duplicates);
+  document.getElementById("similar-tbody").innerHTML = renderRows(res.similar_documents);
+}
+
+document.getElementById("btn-run-similarity").addEventListener("click", async () => {
+  const res = await SEI.api("/api/similarity/run", { method: "POST", body: JSON.stringify({}) });
+  SEI.toast(`Exact duplicates: ${res.exact_duplicates}, Similar pairs: ${res.similar_documents}`, "success");
+  loadSimilarity();
+});
+
+document.addEventListener("DOMContentLoaded", loadSimilarity);
+</script>
+{% endblock %}

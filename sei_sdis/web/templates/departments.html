@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="row g-3 mb-4">
+  <div class="col-lg-4">
+    <div class="sei-card">
+      <div class="sei-card-header">Add Department</div>
+      <div class="p-3">
+        <form id="dept-form" class="vstack gap-2">
+          <input class="form-control form-control-sm" id="dept-code" placeholder="Code (e.g. RND)" required>
+          <input class="form-control form-control-sm" id="dept-name" placeholder="Department Name" required>
+          <textarea class="form-control form-control-sm" id="dept-desc" rows="2" placeholder="Description"></textarea>
+          <button class="btn btn-primary btn-sm" type="submit">Add Department</button>
+        </form>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-8">
+    <div class="sei-card">
+      <div class="sei-card-header">Company Departments (9 Core + Custom)</div>
+      <div class="table-responsive">
+        <table class="table table-sm sei-table mb-0">
+          <thead><tr><th>Code</th><th>Name</th><th>Description</th><th>Core</th><th>Explore</th></tr></thead>
+          <tbody id="dept-list-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="sei-card">
+  <div class="sei-card-header">
+    <span>Department Documents (Calendar Year & Financial Year Filtering)</span>
+    <div class="d-flex gap-2">
+      <select id="dept-doc-code" class="form-select form-select-sm" style="width:170px"></select>
+      <input id="dept-cy" class="form-control form-control-sm" style="width:110px" placeholder="CY (2025)">
+      <input id="dept-fy" class="form-control form-control-sm" style="width:130px" placeholder="FY 2024-25">
+      <button class="btn btn-outline-primary btn-sm" id="btn-filter-dept-docs">Filter</button>
+    </div>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-sm sei-table mb-0">
+      <thead><tr><th>File Name</th><th>Department</th><th>Year / FY</th><th>Customer</th><th>File Type</th><th>File Size</th><th>Original Location</th><th>Actions</th></tr></thead>
+      <tbody id="dept-docs-tbody"></tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+async function loadDepartments() {
+  const res = await SEI.api("/api/admin/departments");
+  document.getElementById("dept-list-tbody").innerHTML = res.departments.map(d => `
+    <tr>
+      <td><code>${SEI.escapeHtml(d.code)}</code></td>
+      <td class="fw-semibold">${SEI.escapeHtml(d.name)}</td>
+      <td class="small text-muted">${SEI.escapeHtml(d.description)}</td>
+      <td>${d.is_core ? '<span class="badge text-bg-primary">Core</span>' : '<span class="badge text-bg-secondary">Custom</span>'}</td>
+      <td><button class="btn btn-outline-primary btn-sm py-0" onclick="selectDept('${SEI.escapeHtml(d.code)}')">View Docs</button></td>
+    </tr>
+  `).join("");
+  document.getElementById("dept-doc-code").innerHTML = '<option value="">All Departments</option>' +
+    res.departments.map(d => `<option value="${SEI.escapeHtml(d.code)}">${SEI.escapeHtml(d.name)}</option>`).join("");
+  loadDeptDocs();
+}
+
+async function selectDept(code) {
+  document.getElementById("dept-doc-code").value = code;
+  loadDeptDocs();
+}
+
+async function loadDeptDocs() {
+  const qs = new URLSearchParams();
+  const code = document.getElementById("dept-doc-code").value;
+  const cy = document.getElementById("dept-cy").value.trim();
+  const fy = document.getElementById("dept-fy").value.trim();
+  if (code) qs.set("department_code", code);
+  if (cy) qs.set("calendar_year", cy);
+  if (fy) qs.set("financial_year", fy);
+
+  const res = await SEI.api(`/api/hr/department-documents?${qs.toString()}`);
+  document.getElementById("dept-docs-tbody").innerHTML = res.documents.map(d => `
+    <tr>
+      <td class="fw-semibold">${SEI.escapeHtml(d.filename)}</td>
+      <td class="small">${SEI.escapeHtml(d.department_name || "-")}</td>
+      <td class="small">${SEI.escapeHtml(d.document_year)} <span class="text-muted">${SEI.escapeHtml(d.financial_year || "")}</span></td>
+      <td class="small">${SEI.escapeHtml(d.customer_name || "-")}</td>
+      <td class="small">${SEI.escapeHtml(d.file_format || d.document_type)}</td>
+      <td class="small">${SEI.formatBytes(d.file_size || 0)}</td>
+      <td class="small text-truncate" style="max-width:170px" title="${SEI.escapeHtml(d.original_path)}">${SEI.escapeHtml(d.original_path)}</td>
+      <td class="text-nowrap">
+        <a class="btn btn-outline-primary btn-sm py-0" href="/files/${d.file_id}/preview">Open</a>
+        <a class="btn btn-outline-secondary btn-sm py-0" href="/api/files/${d.file_id}/download">Download</a>
+      </td>
+    </tr>
+  `).join("") || '<tr><td colspan="8" class="text-muted small">No matching documents.</td></tr>';
+}
+
+document.getElementById("dept-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  try {
+    await SEI.api("/api/admin/departments", {
+      method: "POST",
+      body: JSON.stringify({
+        code: document.getElementById("dept-code").value,
+        name: document.getElementById("dept-name").value,
+        description: document.getElementById("dept-desc").value
+      })
+    });
+    SEI.toast("Department added.", "success");
+    e.target.reset();
+    loadDepartments();
+  } catch (err) { SEI.toast(err.message, "danger"); }
+});
+
+document.getElementById("btn-filter-dept-docs").addEventListener("click", loadDeptDocs);
+document.addEventListener("DOMContentLoaded", loadDepartments);
+</script>
+{% endblock %}

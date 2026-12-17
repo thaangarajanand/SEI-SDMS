@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ page_title or "Dashboard" }} – SAI ELITE INDIA SEI-SDIS</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+  <link href="{{ url_for('static', filename='css/style.css') }}" rel="stylesheet">
+</head>
+<body>
+<div class="sei-wrapper">
+  <aside class="sei-sidebar">
+    <div class="sei-brand">
+      <div class="sei-brand-title">SAI ELITE INDIA</div>
+      <div class="sei-brand-sub">SMART DOCUMENT INTELLIGENCE SYSTEM</div>
+    </div>
+    <nav class="sei-nav">
+      {% for key, label, icon, href in nav_sections %}
+      <a href="{{ href }}" class="sei-nav-link {% if active_page == key %}active{% endif %}">
+        <i class="bi {{ icon }}"></i>
+        <span>{{ label }}</span>
+      </a>
+      {% endfor %}
+    </nav>
+  </aside>
+
+  <div class="sei-main">
+    <header class="sei-topbar">
+      <div>
+        <h5 class="mb-0 fw-semibold">{{ page_title }}</h5>
+        <small class="text-muted">Read-Only Preservation • Local-First Intelligence</small>
+      </div>
+      <div class="d-flex align-items-center gap-3">
+        {% if current_user %}
+        <span class="badge text-bg-light border">
+          <i class="bi bi-person-circle me-1"></i>
+          {{ current_user.full_name }} ({{ current_user.role_name }})
+        </span>
+        <form method="post" action="{{ url_for('web.logout') }}" class="m-0">
+          <button type="submit" class="btn btn-outline-secondary btn-sm">Sign Out</button>
+        </form>
+        {% endif %}
+      </div>
+    </header>
+
+    <main class="sei-content">
+      <div id="sei-alert-area"></div>
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<script src="{{ url_for('static', filename='js/app.js') }}"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

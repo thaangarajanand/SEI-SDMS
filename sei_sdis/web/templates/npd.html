@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="row g-3 mb-4">
+  <div class="col-lg-4">
+    <div class="sei-card">
+      <div class="sei-card-header">Register NPD Product</div>
+      <div class="p-3">
+        <form id="npd-form" class="vstack gap-2">
+          <input class="form-control form-control-sm" id="npd-code" placeholder="Product Code (e.g. NPD-2025-01)" required>
+          <input class="form-control form-control-sm" id="npd-name" placeholder="Product Name" required>
+          <select class="form-select form-select-sm" id="npd-stage">
+            <option value="Concept">Concept</option>
+            <option value="Design & CAD">Design & CAD</option>
+            <option value="Prototype">Prototype</option>
+            <option value="Testing & Validation">Testing & Validation</option>
+            <option value="Engineering Change">Engineering Change</option>
+            <option value="Released">Released</option>
+          </select>
+          <input class="form-control form-control-sm" id="npd-rev" value="Rev 0" placeholder="Revision">
+          <textarea class="form-control form-control-sm" id="npd-specs" rows="2" placeholder="Specifications"></textarea>
+          <button class="btn btn-primary btn-sm" type="submit">Add NPD Product</button>
+        </form>
+        <hr>
+        <button class="btn btn-outline-primary btn-sm w-100" id="btn-sync-npd">Auto-Link NPD & CAD Documents</button>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-8">
+    <div class="sei-card">
+      <div class="sei-card-header">NPD Product Portfolio</div>
+      <div class="table-responsive">
+        <table class="table table-sm sei-table mb-0">
+          <thead><tr><th>Code</th><th>Product Name</th><th>Stage</th><th>Rev</th><th>Linked Docs</th><th>History</th></tr></thead>
+          <tbody id="npd-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="sei-card">
+  <div class="sei-card-header">Product Development & CAD History</div>
+  <div class="p-3 small" id="npd-history-box">Select an NPD product to inspect linked specs, CAD metadata, prototypes, and ECOs.</div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+async function loadNpd() {
+  const res = await SEI.api("/api/npd/products");
+  document.getElementById("npd-tbody").innerHTML = res.products.map(p => `
+    <tr>
+      <td><code>${SEI.escapeHtml(p.product_code)}</code></td>
+      <td class="fw-semibold">${SEI.escapeHtml(p.product_name)}</td>
+      <td><span class="badge text-bg-info">${SEI.escapeHtml(p.development_stage)}</span></td>
+      <td>${SEI.escapeHtml(p.revision)}</td>
+      <td>${p.document_count}</td>
+      <td><button class="btn btn-outline-primary btn-sm py-0" onclick="viewNpd(${p.id})">Inspect</button></td>
+    </tr>
+  `).join("") || '<tr><td colspan="6" class="text-muted small">No NPD products yet.</td></tr>';
+}
+
+async function viewNpd(id) {
+  const res = await SEI.api(`/api/npd/products/${id}`);
+  const p = res.product;
+  document.getElementById("npd-history-box").innerHTML = `
+    <div class="fw-bold mb-2">${SEI.escapeHtml(p.product_code)} – ${SEI.escapeHtml(p.product_name)} (${SEI.escapeHtml(p.development_stage)})</div>
+    <ul class="mb-0">${p.documents.map(d => `<li><strong>${SEI.escapeHtml(d.artifact_type)}:</strong> ${SEI.escapeHtml(d.filename)} (${SEI.escapeHtml(d.file_format)}) ${d.cad_products.length ? `[CAD: ${SEI.escapeHtml(d.cad_products.join(", "))}]` : ""}</li>`).join("") || "<li>No linked documents yet.</li>"}</ul>
+  `;
+}
+
+document.getElementById("npd-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  await SEI.api("/api/npd/products", {
+    method: "POST",
+    body: JSON.stringify({
+      product_code: document.getElementById("npd-code").value,
+      product_name: document.getElementById("npd-name").value,
+      development_stage: document.getElementById("npd-stage").value,
+      revision: document.getElementById("npd-rev").value,
+      specifications: document.getElementById("npd-specs").value
+    })
+  });
+  SEI.toast("NPD product added.", "success");
+  e.target.reset();
+  loadNpd();
+});
+
+document.getElementById("btn-sync-npd").addEventListener("click", async () => {
+  const res = await SEI.api("/api/npd/sync", { method: "POST" });
+  SEI.toast(`Products created: ${res.products_created}, Docs linked: ${res.documents_linked}`, "success");
+  loadNpd();
+});
+
+document.addEventListener("DOMContentLoaded", loadNpd);
+</script>
+{% endblock %}

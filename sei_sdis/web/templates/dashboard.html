@@ -1,0 +1,134 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="row g-3 mb-4" id="kpi-row">
+  <div class="col-md-3 col-sm-6">
+    <div class="sei-kpi-card">
+      <div class="sei-kpi-label">Total Indexed Files</div>
+      <div class="sei-kpi-value" id="kpi-total-files">0</div>
+      <div class="small text-muted" id="kpi-total-storage">0 B</div>
+    </div>
+  </div>
+  <div class="col-md-3 col-sm-6">
+    <div class="sei-kpi-card">
+      <div class="sei-kpi-label">Company vs Personal</div>
+      <div class="sei-kpi-value"><span id="kpi-company-files">0</span> <small class="fs-6 text-muted">/ <span id="kpi-personal-files">0</span></small></div>
+      <div class="small text-muted">Personal files isolated from company views</div>
+    </div>
+  </div>
+  <div class="col-md-3 col-sm-6">
+    <div class="sei-kpi-card">
+      <div class="sei-kpi-label">Duplicates & Similar</div>
+      <div class="sei-kpi-value"><span id="kpi-duplicates">0</span> <small class="fs-6 text-muted">/ <span id="kpi-similar">0</span></small></div>
+      <div class="small text-muted">Unsupported files: <span id="kpi-unsupported">0</span></div>
+    </div>
+  </div>
+  <div class="col-md-3 col-sm-6">
+    <div class="sei-kpi-card">
+      <div class="sei-kpi-label">Projects (Active / Delayed)</div>
+      <div class="sei-kpi-value"><span id="kpi-total-projects">0</span> <small class="fs-6 text-muted">(<span id="kpi-active-projects">0</span> / <span class="text-danger" id="kpi-delayed-projects">0</span>)</small></div>
+      <div class="small text-muted">Completed: <span id="kpi-completed-projects">0</span></div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-lg-7">
+    <div class="sei-card h-100">
+      <div class="sei-card-header">Department-Wise Company Files</div>
+      <div class="p-3"><canvas id="deptChart" height="140"></canvas></div>
+    </div>
+  </div>
+  <div class="col-lg-5">
+    <div class="sei-card h-100">
+      <div class="sei-card-header">Year-Wise Distribution</div>
+      <div class="p-3"><canvas id="yearChart" height="140"></canvas></div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-6">
+    <div class="sei-card">
+      <div class="sei-card-header">HR & Employee Intelligence Summary</div>
+      <div class="p-3">
+        <div class="row text-center">
+          <div class="col-3"><div class="fw-bold fs-4" id="hr-employees">0</div><div class="small text-muted">Employees</div></div>
+          <div class="col-3"><div class="fw-bold fs-4" id="hr-skills">0</div><div class="small text-muted">Skills</div></div>
+          <div class="col-3"><div class="fw-bold fs-4" id="hr-trainings">0</div><div class="small text-muted">Trainings</div></div>
+          <div class="col-3"><div class="fw-bold fs-4" id="hr-appraisals">-</div><div class="small text-muted">Appraisals</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="sei-card">
+      <div class="sei-card-header">Department Storage Breakdown</div>
+      <div class="table-responsive">
+        <table class="table table-sm sei-table mb-0">
+          <thead><tr><th>Department</th><th class="text-end">Files</th><th class="text-end">Storage</th></tr></thead>
+          <tbody id="dept-table-body"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", async () => {
+  try {
+    const data = await SEI.api("/api/dashboard/summary");
+    const f = data.file_analytics;
+    const p = data.project_analytics;
+    const e = data.employee_analytics;
+
+    document.getElementById("kpi-total-files").textContent = f.total_files;
+    document.getElementById("kpi-total-storage").textContent = SEI.formatBytes(f.total_storage_bytes);
+    document.getElementById("kpi-company-files").textContent = f.company_files;
+    document.getElementById("kpi-personal-files").textContent = f.personal_files;
+    document.getElementById("kpi-duplicates").textContent = f.duplicate_files;
+    document.getElementById("kpi-similar").textContent = f.similar_documents;
+    document.getElementById("kpi-unsupported").textContent = f.unsupported_files;
+
+    document.getElementById("kpi-total-projects").textContent = p.total_projects;
+    document.getElementById("kpi-active-projects").textContent = p.active_projects;
+    document.getElementById("kpi-delayed-projects").textContent = p.delayed_projects;
+    document.getElementById("kpi-completed-projects").textContent = p.completed_projects;
+
+    document.getElementById("hr-employees").textContent = e.employee_records;
+    document.getElementById("hr-skills").textContent = e.skill_records;
+    document.getElementById("hr-trainings").textContent = e.training_records;
+    document.getElementById("hr-appraisals").textContent = e.appraisal_records === null ? "Restricted" : e.appraisal_records;
+
+    const tbody = document.getElementById("dept-table-body");
+    tbody.innerHTML = data.department_analytics.map(d =>
+      `<tr><td>${SEI.escapeHtml(d.department)}</td><td class="text-end">${d.file_count}</td><td class="text-end">${SEI.formatBytes(d.storage_bytes)}</td></tr>`
+    ).join("");
+
+    if (window.Chart) {
+      new Chart(document.getElementById("deptChart"), {
+        type: "bar",
+        data: {
+          labels: data.department_analytics.map(d => d.department),
+          datasets: [{ label: "Files", data: data.department_analytics.map(d => d.file_count), backgroundColor: "#1d70b8" }]
+        },
+        options: { plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } }
+      });
+
+      new Chart(document.getElementById("yearChart"), {
+        type: "doughnut",
+        data: {
+          labels: data.year_analytics.length ? data.year_analytics.map(y => y.year) : ["No Classified Data"],
+          datasets: [{
+            data: data.year_analytics.length ? data.year_analytics.map(y => y.file_count) : [1],
+            backgroundColor: ["#1d70b8", "#0e7c7b", "#2563eb", "#7c3aed", "#d97706", "#64748b"]
+          }]
+        }
+      });
+    }
+  } catch (err) {
+    SEI.toast(err.message, "danger");
+  }
+});
+</script>
+{% endblock %}

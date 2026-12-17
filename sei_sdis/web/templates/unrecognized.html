@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="sei-card">
+  <div class="sei-card-header">
+    <span>Unrecognized & Metadata-Only Files (No Fabricated Extraction)</span>
+    <span class="small text-muted" id="unrec-count">0 files</span>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-sm sei-table mb-0">
+      <thead><tr><th>File Name</th><th>Department</th><th>Year</th><th>Customer</th><th>File Type</th><th>File Size</th><th>Original Location</th><th>Actions</th></tr></thead>
+      <tbody id="unrec-tbody"></tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", async () => {
+  const res = await SEI.api("/api/files?unsupported=true&per_page=100");
+  document.getElementById("unrec-count").textContent = `${res.total} files`;
+  document.getElementById("unrec-tbody").innerHTML = res.files.map(f => {
+    const cls = f.classification || {};
+    return `
+    <tr>
+      <td class="fw-semibold">${SEI.escapeHtml(f.filename)}</td>
+      <td class="small">${SEI.escapeHtml(cls.department_name || "-")}</td>
+      <td class="small">${SEI.escapeHtml(cls.document_year || "-")}</td>
+      <td class="small">${SEI.escapeHtml(cls.customer_name || "-")}</td>
+      <td class="small">${SEI.escapeHtml(f.file_format)} (${SEI.escapeHtml(f.extension || "-")})</td>
+      <td class="small">${SEI.formatBytes(f.file_size)}</td>
+      <td class="small text-truncate" style="max-width:200px" title="${SEI.escapeHtml(f.original_path)}">${SEI.escapeHtml(f.original_path)}</td>
+      <td class="text-nowrap">
+        <a class="btn btn-outline-primary btn-sm py-0" href="/files/${f.id}/preview">Open</a>
+        <a class="btn btn-outline-secondary btn-sm py-0" href="/api/files/${f.id}/download">Download</a>
+      </td>
+    </tr>
+  `;}).join("") || '<tr><td colspan="8" class="text-muted small">No unsupported files indexed.</td></tr>';
+});
+</script>
+{% endblock %}

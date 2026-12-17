@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="row g-3 mb-4">
+  <div class="col-lg-4">
+    <div class="sei-card">
+      <div class="sei-card-header">Add Customer & Aliases</div>
+      <div class="p-3">
+        <form id="customer-form" class="vstack gap-2">
+          <input class="form-control form-control-sm" id="cust-name" placeholder="Customer Legal Name" required>
+          <input class="form-control form-control-sm" id="cust-code" placeholder="Customer Code (optional)">
+          <input class="form-control form-control-sm" id="cust-industry" placeholder="Industry">
+          <input class="form-control form-control-sm" id="cust-aliases" placeholder="Aliases (comma-separated, e.g. ABC Eng, ABC)">
+          <button class="btn btn-primary btn-sm" type="submit">Add Customer</button>
+        </form>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-8">
+    <div class="sei-card">
+      <div class="sei-card-header">Customer Master Database</div>
+      <div class="table-responsive">
+        <table class="table table-sm sei-table mb-0">
+          <thead><tr><th>Name</th><th>Code</th><th>Industry</th><th>Aliases</th></tr></thead>
+          <tbody id="cust-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="sei-card">
+  <div class="sei-card-header">Year → Department → Customer → Project → Category → Type Hierarchy</div>
+  <div class="p-3" id="hierarchy-view"></div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+async function loadCustomersAndHierarchy() {
+  const cRes = await SEI.api("/api/classification/customers");
+  document.getElementById("cust-tbody").innerHTML = cRes.customers.map(c => `
+    <tr>
+      <td class="fw-semibold">${SEI.escapeHtml(c.name)}</td>
+      <td class="small">${SEI.escapeHtml(c.code || "-")}</td>
+      <td class="small">${SEI.escapeHtml(c.industry || "-")}</td>
+      <td class="small">${(c.aliases || []).map(a => `<span class="badge text-bg-light border me-1">${SEI.escapeHtml(a)}</span>`).join("")}</td>
+    </tr>
+  `).join("") || '<tr><td colspan="4" class="text-muted small">No customers registered yet.</td></tr>';
+
+  const hRes = await SEI.api("/api/classification/hierarchy");
+  document.getElementById("hierarchy-view").innerHTML = hRes.hierarchy.map(grp => `
+    <div class="mb-3">
+      <div class="fw-bold text-primary mb-1">${SEI.escapeHtml(grp.year)}</div>
+      <div class="table-responsive">
+        <table class="table table-sm sei-table mb-0">
+          <thead><tr><th>Department</th><th>Customer</th><th>Project</th><th>Category</th><th>Type</th><th>File</th></tr></thead>
+          <tbody>
+            ${grp.items.map(i => `
+              <tr>
+                <td class="small">${SEI.escapeHtml(i.department)}</td>
+                <td class="small">${SEI.escapeHtml(i.customer)}</td>
+                <td class="small">${SEI.escapeHtml(i.project)}</td>
+                <td class="small">${SEI.escapeHtml(i.category)}</td>
+                <td class="small">${SEI.escapeHtml(i.type)}</td>
+                <td class="small">${SEI.escapeHtml(i.filename)}</td>
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `).join("") || '<div class="text-muted small">No classified hierarchy items yet.</div>';
+}
+
+document.getElementById("customer-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const aliases = document.getElementById("cust-aliases").value.split(",").map(s => s.trim()).filter(Boolean);
+  await SEI.api("/api/classification/customers", {
+    method: "POST",
+    body: JSON.stringify({
+      name: document.getElementById("cust-name").value,
+      code: document.getElementById("cust-code").value,
+      industry: document.getElementById("cust-industry").value,
+      aliases
+    })
+  });
+  SEI.toast("Customer saved.", "success");
+  e.target.reset();
+  loadCustomersAndHierarchy();
+});
+
+document.addEventListener("DOMContentLoaded", loadCustomersAndHierarchy);
+</script>
+{% endblock %}
